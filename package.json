@@ -1,0 +1,14 @@
+{
+  "name": "eventora",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "setup": "npm install --include=dev && npm run install:all",
+    "install:all": "concurrently --names server,client \"npm install --prefix server --include=dev\" \"npm install --prefix client --include=dev\"",
+    "dev": "concurrently --kill-others --names server,client \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "build": "npm run build --prefix client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

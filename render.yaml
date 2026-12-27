@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: eventora
+    runtime: node
+    buildCommand: npm run setup && npm run build
+    startCommand: npm start --prefix server
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
