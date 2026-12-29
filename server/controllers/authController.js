@@ -12,30 +12,49 @@ const generateToken = (id, role) => {
 
 exports.register = async (req, res) => {
     try {
-        const { name, email, password, role } = req.body;
+        const { name, email, password } = req.body;
+
+        if (!name || !email || !password) {
+            return res.status(400).json({ message: 'Please provide all required fields' });
+        }
+
         let user = await User.findOne({ email });
-        if (user) return res.status(400).json({ message: 'User already exists' });
+
+        if (user && user.isVerified) {
+            return res.status(400).json({ message: 'User already exists' });
+        }
 
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
 
-        user = await User.create({
-            name,
-            email,
-            password: hashedPassword,
-            role: 'user', // Hardcoded to prevent frontend passing role
-            isVerified: false
-        });
+        if (!user) {
+            user = await User.create({
+                name,
+                email,
+                password: hashedPassword,
+                role: 'user', // Hardcoded to prevent frontend passing role
+                isVerified: false
+            });
+        } else {
+            // If user exists but is not verified, update details and resend OTP
+            user.name = name;
+            user.password = hashedPassword;
+            await user.save();
+        }
 
         const otp = generateOTP();
-        await OTP.create({ email, otp, action: 'account_verification' });
-        await sendOTPEmail(email, otp, 'account_verification');
+        // Delete any old OTP for this email before creating a new one
+        await OTP.deleteMany({ email: user.email, action: 'account_verification' });
+        await OTP.create({ email: user.email, otp, action: 'account_verification' });
+
+        await sendOTPEmail(user.email, otp, 'account_verification');
 
         res.status(201).json({
             message: 'OTP sent to email. Please verify.',
             email: user.email
         });
     } catch (error) {
+        console.error('Register/OTP Error:', error);
         res.status(500).json({ message: 'Server Error', error: error.message });
     }
 };
@@ -51,10 +70,14 @@ exports.login = async (req, res) => {
 
         if (!user.isVerified && user.role !== 'admin') {
             const otp = generateOTP();
-            await OTP.findOneAndDelete({ email: user.email, action: 'account_verification' });
+            await OTP.deleteMany({ email: user.email, action: 'account_verification' });
             await OTP.create({ email: user.email, otp, action: 'account_verification' });
             await sendOTPEmail(user.email, otp, 'account_verification');
-            return res.status(403).json({ message: 'Account not verified', needsVerification: true, email: user.email });
+            return res.status(403).json({
+                message: 'Account not verified',
+                needsVerification: true,
+                email: user.email
+            });
         }
 
         res.json({
@@ -65,6 +88,7 @@ exports.login = async (req, res) => {
             token: generateToken(user.id, user.role)
         });
     } catch (error) {
+        console.error('Login Error:', error);
         res.status(500).json({ message: 'Server Error', error: error.message });
     }
 };
@@ -72,13 +96,22 @@ exports.login = async (req, res) => {
 exports.verifyOTP = async (req, res) => {
     try {
         const { email, otp } = req.body;
-        const validOTP = await OTP.findOne({ email, otp, action: 'account_verification' });
+        const validOTP = await OTP.findOne({
+            email,
+            otp: otp.toString(),
+            action: 'account_verification'
+        });
 
         if (!validOTP) {
             return res.status(400).json({ message: 'Invalid or expired OTP' });
         }
 
-        const user = await User.findOneAndUpdate({ email }, { isVerified: true }, { new: true });
+        const user = await User.findOneAndUpdate(
+            { email },
+            { isVerified: true },
+            { new: true }
+        );
+
         await OTP.deleteOne({ _id: validOTP._id }); // Delete OTP after usage
 
         res.json({
@@ -89,6 +122,7 @@ exports.verifyOTP = async (req, res) => {
             token: generateToken(user.id, user.role)
         });
     } catch (error) {
-        res.status(500).json({ message: 'Server Error' });
+        console.error('Verify OTP Error:', error);
+        res.status(500).json({ message: 'Server Error', error: error.message });
     }
 };
