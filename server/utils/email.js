@@ -26,13 +26,16 @@ const sendBookingEmail = async (userEmail, userName, eventTitle) => {
         await transporter.sendMail(mailOptions);
         console.log('Email sent successfully to', userEmail);
     } catch (error) {
-        console.error('Error sending email:', error);
+        console.error('Error sending booking email:', error);
+        throw error;
     }
 };
 
 const sendOTPEmail = async (userEmail, otp, type) => {
     try {
-        const title = type === 'account_verification' ? 'Verify your Eventora Account' : 'Eventora Booking Verification';
+        const title = type === 'account_verification'
+            ? 'Verify your Eventora Account'
+            : 'Eventora Booking Verification';
         const msg = type === 'account_verification'
             ? 'Please use the following OTP to verify your new Eventora account.'
             : 'Please use the following OTP to verify and confirm your event booking.';
@@ -52,10 +55,12 @@ const sendOTPEmail = async (userEmail, otp, type) => {
                 </div>
             `
         };
-        await transporter.sendMail(mailOptions);
-        console.log(`OTP sent to ${userEmail} for ${type}`);
+        const info = await transporter.sendMail(mailOptions);
+        console.log(`OTP sent to ${userEmail} for ${type} | MessageID: ${info.messageId}`);
+        return info;
     } catch (error) {
-        console.error('Error sending OTP email:', error);
+        console.error(`Error sending OTP email (${type}) to ${userEmail}:`, error);
+        throw error;
     }
 };
 
